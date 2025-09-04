@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>9-Square Fidget (Red Only)</title>
+  <style>
+    :root {
+      --bg:#0f1115; --panel:#171a21; --neutral:#e9ecef; --neutral-pressed:#d7dbe0;
+      --red:#e53935; --ring:#9aa4af; --gap:12px; --radius:14px; --shadow:0 10px 24px rgba(0,0,0,.35);
+      --size:min(92vmin,520px);
+    }
+    @media (prefers-color-scheme: light){ :root{ --bg:#f5f6f8; --panel:#fff; --ring:#6b7280; } }
+    *{ box-sizing:border-box; } html,body{ height:100%; }
+    body{ margin:0; background:radial-gradient(1200px 600px at 50% -20%, rgba(255,255,255,.06), transparent), var(--bg);
+          font-family:system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial;
+          color:#eaeef3; display:grid; place-items:center; }
+    .wrap{ width:100%; max-width:calc(var(--size) + 32px); padding:16px; }
+    .card{ background:var(--panel); border-radius:16px; box-shadow:var(--shadow); padding:18px; }
+    .title{ margin:0 0 12px; font-size:18px; font-weight:600; color:#cfd6dd; letter-spacing:.2px; }
+    .grid{ width:var(--size); height:var(--size); display:grid; grid-template-columns:repeat(3,1fr); gap:var(--gap); margin:0 auto; }
+    .cell{ border:none; border-radius:var(--radius); background:var(--neutral); width:100%; aspect-ratio:1/1;
+           transition: background-color 80ms ease; cursor:default; outline:none; }
+    .cell:active{ background:var(--neutral-pressed); }
+    .cell.active{ background:var(--red); cursor:pointer; box-shadow:inset 0 -3px 0 rgba(0,0,0,.18); }
+    .cell.active:active{ box-shadow:inset 0 -1px 0 rgba(0,0,0,.22); }
+    .cell:focus-visible{ outline:3px solid var(--ring); outline-offset:2px; }
+    .controls{ display:flex; justify-content:center; margin-top:14px; }
+    .btn{ border:1px solid rgba(255,255,255,.12); background:transparent; color:#cfd6dd; padding:10px 14px;
+          border-radius:12px; font-weight:600; letter-spacing:.2px; cursor:pointer; }
+    .btn:hover{ background:rgba(255,255,255,.06); }
+    .hint{ text-align:center; font-size:12px; color:#9aa4af; margin-top:10px; user-select:none; }
+    @media (prefers-reduced-motion: reduce){ .cell, .btn{ transition:none; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <p class="title">Tap only the <strong>red</strong> squares. No objective — just vibes.</p>
+
+      <div class="grid" role="grid" aria-label="Fidget grid — press red squares">
+        <button class="cell" data-index="0" role="gridcell" aria-label="Cell 1"></button>
+        <button class="cell" data-index="1" role="gridcell" aria-label="Cell 2"></button>
+        <button class="cell" data-index="2" role="gridcell" aria-label="Cell 3"></button>
+        <button class="cell" data-index="3" role="gridcell" aria-label="Cell 4"></button>
+        <button class="cell" data-index="4" role="gridcell" aria-label="Cell 5 (start)"></button>
+        <button class="cell" data-index="5" role="gridcell" aria-label="Cell 6"></button>
+        <button class="cell" data-index="6" role="gridcell" aria-label="Cell 7"></button>
+        <button class="cell" data-index="7" role="gridcell" aria-label="Cell 8"></button>
+        <button class="cell" data-index="8" role="gridcell" aria-label="Cell 9"></button>
+      </div>
+
+      <div class="controls">
+        <button id="reset" class="btn" aria-label="Reset the grid">Reset</button>
+      </div>
+      <div class="hint">Start: center square turns red. Tap it → two random squares turn red. Press a red → another red appears instantly.</div>
+    </div>
+  </div>
+
+  <script>
+    const cells = Array.from(document.querySelectorAll('.cell'));
+    const resetBtn = document.getElementById('reset');
+
+    // 'start' = only center red; 'running' = exactly two reds
+    let phase = 'start';
+    let active = new Set([4]); // center
+
+    function render(){
+      cells.forEach((cell,i)=>{
+        const on = active.has(i);
+        cell.classList.toggle('active', on);
+        cell.tabIndex = on ? 0 : -1;
+        cell.setAttribute('aria-disabled', on ? 'false':'true');
+      });
+    }
+
+    function randomDistinctIndices(count, size, exclude = []) {
+      const ex = new Set(exclude);
+      const pool = [];
+      for (let i=0;i<size;i++) if(!ex.has(i)) pool.push(i);
+      for (let j=pool.length-1;j>0;j--){
+        const r = Math.floor(Math.random()*(j+1));
+        [pool[j], pool[r]] = [pool[r], pool[j]];
+      }
+      return pool.slice(0, count);
+    }
+
+    function startFromCenter(centerIdx){
+      phase='running';
+      active.clear();
+      randomDistinctIndices(2, cells.length, [centerIdx]).forEach(i=>active.add(i));
+      render(); // immediate
+    }
+
+    function replacePressedImmediately(pressedIdx){
+      // keep exactly 2 reds: remove pressed, add one new that isn't already active
+      active.delete(pressedIdx);
+      const exclude = [...active, pressedIdx];
+      const [newIdx] = randomDistinctIndices(1, cells.length, exclude);
+      if (newIdx !== undefined) active.add(newIdx);
+      render(); // immediate update
+    }
+
+    cells.forEach((cell, idx)=>{
+      cell.addEventListener('click', ()=>{
+        if (!active.has(idx)) return;       // ignore non-red
+        if (phase==='start' && idx===4) {
+          startFromCenter(idx);
+        } else if (phase==='running') {
+          replacePressedImmediately(idx);
+        }
+      });
+    });
+
+    resetBtn.addEventListener('click', ()=>{
+      phase='start';
+      active = new Set([4]);
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
